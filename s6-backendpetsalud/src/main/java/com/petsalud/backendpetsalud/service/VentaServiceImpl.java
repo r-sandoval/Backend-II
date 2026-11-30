@@ -7,6 +7,7 @@ import com.petsalud.backendpetsalud.repository.ProductoRepository;
 import com.petsalud.backendpetsalud.repository.UsuarioRepository;
 import com.petsalud.backendpetsalud.repository.VentaRepository;
 import com.petsalud.backendpetsalud.service.VentaService;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -28,7 +29,12 @@ public class VentaServiceImpl implements VentaService {
     private ProductoRepository productoRepository;
 
     @Override
+    @Transactional
     public Venta realizarVenta(Long usuarioId, List<Long> productosIds) {
+        if (productosIds == null || productosIds.isEmpty()) {
+            throw new IllegalArgumentException("La venta debe incluir al menos un producto");
+        }
+
         Usuario usuario = usuarioRepository.findById(usuarioId)
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
 
@@ -38,12 +44,17 @@ public class VentaServiceImpl implements VentaService {
             throw new IllegalArgumentException("Algunos productos no fueron encontrados");
         }
 
-        BigDecimal total = BigDecimal.ZERO;
         for (Producto producto : productos) {
-            if (producto.getStock() <= 0) {
+            if (producto.getStock() == null || producto.getStock() <= 0) {
                 throw new IllegalArgumentException("El producto " + producto.getNombre() + " no tiene stock disponible");
             }
-            // Restar stock
+            if (producto.getPrecio() == null) {
+                throw new IllegalArgumentException("El producto " + producto.getNombre() + " no tiene precio");
+            }
+        }
+
+        BigDecimal total = BigDecimal.ZERO;
+        for (Producto producto : productos) {
             producto.setStock(producto.getStock() - 1);
             productoRepository.save(producto);
 

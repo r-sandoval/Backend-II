@@ -3,6 +3,7 @@ package com.petsalud.backendpetsalud.security;
 import com.petsalud.backendpetsalud.entity.Rol;
 import com.petsalud.backendpetsalud.entity.Usuario;
 import com.petsalud.backendpetsalud.repository.UsuarioRepository;
+import com.petsalud.backendpetsalud.service.UsuarioServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,7 +18,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class SeguridadRolesTest {
@@ -25,8 +27,14 @@ class SeguridadRolesTest {
     @Mock
     private UsuarioRepository usuarioRepository;
 
+    @Mock
+    private PasswordEncoder registrationPasswordEncoder;
+
     @InjectMocks
     private UsuarioDetailsService usuarioDetailsService;
+
+    @InjectMocks
+    private UsuarioServiceImpl usuarioService;
 
     private PasswordEncoder passwordEncoder;
 
@@ -53,6 +61,10 @@ class SeguridadRolesTest {
         assertTrue(passwordEncoder.matches("VetPass123", details.getPassword()));
         assertTrue(details.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("VETERINARIO")));
+        assertTrue(details.isAccountNonExpired());
+        assertTrue(details.isAccountNonLocked());
+        assertTrue(details.isCredentialsNonExpired());
+        assertTrue(details.isEnabled());
     }
 
     @Test
@@ -92,5 +104,28 @@ class SeguridadRolesTest {
         assertTrue(details.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("CLIENTE")));
         assertFalse(details.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ADMIN")));
         assertFalse(details.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("VETERINARIO")));
+    }
+
+    @Test
+    void registrarUsuario_AlmacenaLaContrasenaCodificada() {
+        Usuario nuevo = Usuario.builder().email("nuevo@petsalud.cl")
+                .password("Clave123").rol(Rol.CLIENTE).build();
+        when(usuarioRepository.findByEmail(nuevo.getEmail())).thenReturn(Optional.empty());
+        when(registrationPasswordEncoder.encode("Clave123")).thenReturn(passwordEncoder.encode("Clave123"));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Usuario guardado = usuarioService.registrarUsuario(nuevo);
+
+        assertTrue(passwordEncoder.matches("Clave123", guardado.getPassword()));
+        verify(registrationPasswordEncoder).encode("Clave123");
+        verify(usuarioRepository).save(nuevo);
+    }
+
+    @Test
+    void registrarUsuario_SinContrasena_RechazaLaSolicitud() {
+        Usuario nuevo = Usuario.builder().email("nuevo@petsalud.cl").rol(Rol.CLIENTE).build();
+
+        assertThrows(IllegalArgumentException.class, () -> usuarioService.registrarUsuario(nuevo));
+        verifyNoInteractions(usuarioRepository, registrationPasswordEncoder);
     }
 }

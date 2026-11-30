@@ -2,6 +2,7 @@ package com.petsalud.backendpetsalud.service;
 
 import com.petsalud.backendpetsalud.entity.Cita;
 import com.petsalud.backendpetsalud.entity.Mascota;
+import com.petsalud.backendpetsalud.entity.Rol;
 import com.petsalud.backendpetsalud.entity.Usuario;
 import com.petsalud.backendpetsalud.repository.CitaRepository;
 import com.petsalud.backendpetsalud.repository.MascotaRepository;
@@ -13,9 +14,13 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class CitaServiceImpl implements CitaService {
+
+    private static final String ESTADO_AGENDADA = "Agendada";
+    private static final Set<String> ESTADOS_VALIDOS = Set.of(ESTADO_AGENDADA, "Completada", "Cancelada");
 
     @Autowired
     private CitaRepository citaRepository;
@@ -28,20 +33,31 @@ public class CitaServiceImpl implements CitaService {
 
     @Override
     public Cita agendarCita(Long mascotaId, Long veterinarioId, LocalDateTime fechaHora, String motivo) {
+        if (fechaHora == null) {
+            throw new IllegalArgumentException("La fecha y hora son obligatorias");
+        }
+
         Mascota mascota = mascotaRepository.findById(mascotaId)
                 .orElseThrow(() -> new IllegalArgumentException("Mascota no encontrada"));
 
         Usuario veterinario = usuarioRepository.findById(veterinarioId)
                 .orElseThrow(() -> new IllegalArgumentException("Veterinario no encontrado"));
 
-        // Opcional: Verificar disponibilidad del veterinario en ese horario
+        if (veterinario.getRol() != Rol.VETERINARIO) {
+            throw new IllegalArgumentException("El usuario indicado no es veterinario");
+        }
+
+        if (citaRepository.existsByVeterinarioIdAndFechaHoraAndEstado(
+                veterinarioId, fechaHora, ESTADO_AGENDADA)) {
+            throw new IllegalArgumentException("El veterinario ya tiene una cita agendada en ese horario");
+        }
 
         Cita cita = Cita.builder()
                 .mascota(mascota)
                 .veterinario(veterinario)
                 .fechaHora(fechaHora)
                 .motivo(motivo)
-                .estado("Agendada")
+                .estado(ESTADO_AGENDADA)
                 .build();
 
         return citaRepository.save(cita);
@@ -54,6 +70,10 @@ public class CitaServiceImpl implements CitaService {
 
     @Override
     public Cita actualizarEstadoCita(Long id, String nuevoEstado) {
+        if (nuevoEstado == null || !ESTADOS_VALIDOS.contains(nuevoEstado)) {
+            throw new IllegalArgumentException("Estado de cita no válido");
+        }
+
         return citaRepository.findById(id).map(cita -> {
             cita.setEstado(nuevoEstado);
             return citaRepository.save(cita);
